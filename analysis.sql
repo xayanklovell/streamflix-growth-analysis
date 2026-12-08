@@ -109,3 +109,50 @@ WHERE w.user_id = (
     LIMIT 1
 )
 ORDER BY w.country;
+
+-- Section C: Window functions - ranking (Q9-Q10)
+
+-- Q9: Rank every show by its number of plays, most-played first.
+-- RANK gives tied play counts the same rank and skips the next positions.
+WITH show_plays AS (
+    SELECT s.show_id,
+           s.title,
+           COUNT(v.view_id) AS plays
+    FROM shows s
+    LEFT JOIN views v ON s.show_id = v.show_id
+    GROUP BY s.show_id, s.title
+)
+SELECT title,
+       plays,
+       RANK() OVER (ORDER BY plays DESC) AS play_rank
+FROM show_plays
+ORDER BY plays DESC, show_id;
+
+-- Q10: The most-played show in each genre using ROW_NUMBER.
+-- PARTITION BY starts a separate row numbering sequence for each genre.
+-- If plays tie, the lower show_id wins so only one show is returned.
+WITH show_plays AS (
+    SELECT s.show_id,
+           s.title,
+           s.genre,
+           COUNT(v.view_id) AS plays
+    FROM shows s
+    LEFT JOIN views v ON s.show_id = v.show_id
+    GROUP BY s.show_id, s.title, s.genre
+),
+ranked_shows AS (
+    SELECT title,
+           genre,
+           plays,
+           ROW_NUMBER() OVER (
+               PARTITION BY genre
+               ORDER BY plays DESC, show_id
+           ) AS genre_position
+    FROM show_plays
+)
+SELECT genre,
+       title,
+       plays
+FROM ranked_shows
+WHERE genre_position = 1
+ORDER BY genre;

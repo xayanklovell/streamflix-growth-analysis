@@ -4,7 +4,7 @@ SQL Project 2 for Melsoft Academy's Data Science Practitioner programme. This pr
 
 - **Student:** Xayan Kyle Lovell
 - **Cohort:** September 2025
-- **Status:** Database setup complete; analysis in progress.
+- **Status:** Q1-Q10 complete and tested. Q11-Q20 and the final write-ups remain.
 
 ## Project files
 
@@ -20,3 +20,11 @@ SQL Project 2 for Melsoft Academy's Data Science Practitioner programme. This pr
 4. Run completed queries from `analysis.sql` in that same database.
 
 The final submission will also include `FINDINGS.md`, `PROCESS.md` and three headline findings here.
+
+## Current progress
+
+- Section A (Q1-Q4): dates, monthly signups and revenue, subscription duration and average ages.
+- Section B (Q5-Q8): CTEs for engagement, plan revenue shares, popular shows and country leaders.
+- Section C (Q9-Q10): show rankings and the most-played show in each genre.
+
+Continue from Q11, which ranks users within each subscription plan by total watch time.
