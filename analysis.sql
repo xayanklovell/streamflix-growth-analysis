@@ -280,3 +280,66 @@ SELECT view_id,
 FROM views
 WHERE user_id = 1
 ORDER BY watch_date, view_id;
+
+-- Section E: Cohort and retention
+
+-- Q18: Signup cohorts, their currently active users and retention percentage.
+-- This is active status at the dataset snapshot, not equal-age retention.
+WITH cohort_users AS (
+    SELECT strftime('%Y-%m', signup_date) AS signup_month,
+           COUNT(*) AS total_users,
+           SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active_users
+    FROM users
+    GROUP BY signup_month
+)
+SELECT signup_month,
+       total_users,
+       active_users,
+       ROUND(100.0 * active_users / total_users, 1) AS retention_pct
+FROM cohort_users
+ORDER BY signup_month;
+
+-- Q19: All signup cohorts ordered from highest to lowest retention.
+-- The first and last rows identify the best and worst recorded percentages.
+-- Newer cohorts have had less time to cancel, and June contains only one user.
+WITH cohort_users AS (
+    SELECT strftime('%Y-%m', signup_date) AS signup_month,
+           COUNT(*) AS total_users,
+           SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active_users
+    FROM users
+    GROUP BY signup_month
+)
+SELECT signup_month,
+       total_users,
+       active_users,
+       ROUND(100.0 * active_users / total_users, 1) AS retention_pct
+FROM cohort_users
+ORDER BY retention_pct DESC, signup_month;
+
+-- Q20: Is first-week viewing associated with fewer recorded cancellations?
+-- First week means days 0-6 after signup; day 7 is outside the window.
+-- Include only complete seven-day windows within viewing data through June 30.
+-- The result is a snapshot association, not a causal or 30-day churn estimate.
+WITH first_week_engagement AS (
+    SELECT u.user_id,
+           u.is_active,
+           COUNT(v.view_id) AS first_week_plays
+    FROM users u
+    LEFT JOIN views v
+        ON u.user_id = v.user_id
+       AND v.watch_date >= u.signup_date
+       AND v.watch_date < date(u.signup_date, '+7 days')
+    WHERE date(u.signup_date, '+7 days') <= '2026-07-01'
+    GROUP BY u.user_id, u.is_active
+)
+SELECT CASE
+           WHEN first_week_plays > 0 THEN 'First-week viewer'
+           ELSE 'No first-week views'
+       END AS engagement_group,
+       COUNT(*) AS users,
+       SUM(CASE WHEN is_active = 0 THEN 1 ELSE 0 END) AS cancelled_users,
+       ROUND(100.0 * SUM(CASE WHEN is_active = 0 THEN 1 ELSE 0 END)
+             / COUNT(*), 2) AS cancelled_pct
+FROM first_week_engagement
+GROUP BY engagement_group
+ORDER BY cancelled_pct, engagement_group;
