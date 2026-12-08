@@ -110,7 +110,7 @@ WHERE w.user_id = (
 )
 ORDER BY w.country;
 
--- Section C: Window functions - ranking (Q9-Q10)
+-- Section C: Window functions - ranking (Q9-Q13)
 
 -- Q9: Rank every show by its number of plays, most-played first.
 -- RANK gives tied play counts the same rank and skips the next positions.
@@ -156,3 +156,59 @@ SELECT genre,
 FROM ranked_shows
 WHERE genre_position = 1
 ORDER BY genre;
+
+-- Q11: Rank all users within their plan by total watch time.
+-- LEFT JOIN includes non-viewers with zero minutes; tied totals share a rank.
+WITH user_watch_time AS (
+    SELECT u.user_id,
+           u.full_name,
+           u.plan,
+           COALESCE(SUM(v.minutes_watched), 0) AS total_minutes
+    FROM users u
+    LEFT JOIN views v ON u.user_id = v.user_id
+    GROUP BY u.user_id, u.full_name, u.plan
+)
+SELECT plan,
+       full_name,
+       total_minutes,
+       RANK() OVER (
+           PARTITION BY plan
+           ORDER BY total_minutes DESC
+       ) AS plan_rank
+FROM user_watch_time
+ORDER BY plan, plan_rank, user_id;
+
+-- Q12: Each show's percentage of all plays using a window total.
+-- OVER () calculates one denominator across every show in the result.
+WITH show_plays AS (
+    SELECT s.show_id,
+           s.title,
+           s.genre,
+           COUNT(v.view_id) AS plays
+    FROM shows s
+    LEFT JOIN views v ON s.show_id = v.show_id
+    GROUP BY s.show_id, s.title, s.genre
+)
+SELECT title,
+       genre,
+       plays,
+       ROUND(100.0 * plays / SUM(plays) OVER (), 2) AS play_share_pct
+FROM show_plays
+ORDER BY plays DESC, show_id;
+
+-- Q13: Split all users into four engagement quartiles.
+-- Quartile 1 has the highest watch time; zero-view users are included.
+-- user_id makes the allocation deterministic when watch times tie.
+WITH user_watch_time AS (
+    SELECT u.user_id,
+           u.full_name,
+           COALESCE(SUM(v.minutes_watched), 0) AS total_minutes
+    FROM users u
+    LEFT JOIN views v ON u.user_id = v.user_id
+    GROUP BY u.user_id, u.full_name
+)
+SELECT full_name,
+       total_minutes,
+       NTILE(4) OVER (ORDER BY total_minutes DESC, user_id) AS quartile
+FROM user_watch_time
+ORDER BY total_minutes DESC, user_id;
