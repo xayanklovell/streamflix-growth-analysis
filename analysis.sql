@@ -212,3 +212,71 @@ SELECT full_name,
        NTILE(4) OVER (ORDER BY total_minutes DESC, user_id) AS quartile
 FROM user_watch_time
 ORDER BY total_minutes DESC, user_id;
+
+-- Section D: Window functions - trends over time
+
+-- Q14: Monthly revenue and its running total, earliest month first.
+-- The window adds every monthly row from the first through the current row.
+WITH monthly_revenue AS (
+    SELECT strftime('%Y-%m', pay_date) AS payment_month,
+           SUM(amount) AS revenue
+    FROM payments
+    GROUP BY payment_month
+)
+SELECT payment_month,
+       revenue,
+       SUM(revenue) OVER (
+           ORDER BY payment_month
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS running_revenue
+FROM monthly_revenue
+ORDER BY payment_month;
+
+-- Q15: Monthly signups and their change from the previous month.
+-- The first change is NULL because no earlier month is recorded.
+WITH monthly_signups AS (
+    SELECT strftime('%Y-%m', signup_date) AS signup_month,
+           COUNT(*) AS signups
+    FROM users
+    GROUP BY signup_month
+)
+SELECT signup_month,
+       signups,
+       signups - LAG(signups) OVER (ORDER BY signup_month) AS signup_change
+FROM monthly_signups
+ORDER BY signup_month;
+
+-- Q16: Monthly revenue and its percentage change from the previous month.
+-- NULLIF avoids dividing by zero; the first month has no comparison value.
+WITH monthly_revenue AS (
+    SELECT strftime('%Y-%m', pay_date) AS payment_month,
+           SUM(amount) AS revenue
+    FROM payments
+    GROUP BY payment_month
+),
+revenue_comparison AS (
+    SELECT payment_month,
+           revenue,
+           LAG(revenue) OVER (ORDER BY payment_month) AS previous_revenue
+    FROM monthly_revenue
+)
+SELECT payment_month,
+       revenue,
+       ROUND(100.0 * (revenue - previous_revenue)
+             / NULLIF(previous_revenue, 0), 2) AS revenue_change_pct
+FROM revenue_comparison
+ORDER BY payment_month;
+
+-- Q17: User 1's views and days since their previous view.
+-- view_id resolves same-date ordering; the first gap is NULL.
+SELECT view_id,
+       watch_date,
+       minutes_watched,
+       CAST(
+           julianday(watch_date)
+           - julianday(LAG(watch_date) OVER (ORDER BY watch_date, view_id))
+           AS INTEGER
+       ) AS days_since_previous_view
+FROM views
+WHERE user_id = 1
+ORDER BY watch_date, view_id;
