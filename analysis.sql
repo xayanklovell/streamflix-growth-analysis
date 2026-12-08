@@ -34,3 +34,78 @@ SELECT plan,
 FROM users
 GROUP BY plan
 ORDER BY plan;
+
+-- Section B: CTEs
+
+-- Q5: Users whose watch time is above the overall viewer average.
+-- Match the brief's checkpoint by averaging users with recorded views.
+-- The three users with no views are outside this viewer average.
+WITH watch_time AS (
+    SELECT user_id,
+           SUM(minutes_watched) AS total_minutes
+    FROM views
+    GROUP BY user_id
+)
+SELECT u.full_name,
+       w.total_minutes
+FROM watch_time w
+JOIN users u ON w.user_id = u.user_id
+WHERE w.total_minutes > (SELECT AVG(total_minutes) FROM watch_time)
+ORDER BY w.total_minutes DESC, u.user_id;
+
+-- Q6: Collected revenue per plan and its share of all revenue.
+-- The CTE totals payments once for each plan before calculating shares.
+WITH plan_revenue AS (
+    SELECT u.plan,
+           SUM(p.amount) AS revenue
+    FROM payments p
+    JOIN users u ON p.user_id = u.user_id
+    GROUP BY u.plan
+)
+SELECT plan,
+       revenue,
+       ROUND(100.0 * revenue / (SELECT SUM(revenue) FROM plan_revenue), 2)
+           AS revenue_share_pct
+FROM plan_revenue
+ORDER BY revenue DESC, plan;
+
+-- Q7: Shows played more often than the average number of plays per show.
+-- COUNT(v.view_id) keeps an unwatched show's play count at zero.
+WITH show_plays AS (
+    SELECT s.show_id,
+           s.title,
+           COUNT(v.view_id) AS plays
+    FROM shows s
+    LEFT JOIN views v ON s.show_id = v.show_id
+    GROUP BY s.show_id, s.title
+)
+SELECT title,
+       plays
+FROM show_plays
+WHERE plays > (SELECT AVG(plays) FROM show_plays)
+ORDER BY plays DESC, show_id;
+
+-- Q8: The single most engaged user in each country.
+-- Normalise country spelling and include users with zero watch time.
+-- If watch times tie, the lower user_id wins so each country has one row.
+WITH user_watch_time AS (
+    SELECT u.user_id,
+           u.full_name,
+           LOWER(TRIM(u.country)) AS country,
+           COALESCE(SUM(v.minutes_watched), 0) AS total_minutes
+    FROM users u
+    LEFT JOIN views v ON u.user_id = v.user_id
+    GROUP BY u.user_id, u.full_name, LOWER(TRIM(u.country))
+)
+SELECT w.country,
+       w.full_name,
+       w.total_minutes
+FROM user_watch_time w
+WHERE w.user_id = (
+    SELECT other.user_id
+    FROM user_watch_time other
+    WHERE other.country = w.country
+    ORDER BY other.total_minutes DESC, other.user_id
+    LIMIT 1
+)
+ORDER BY w.country;
